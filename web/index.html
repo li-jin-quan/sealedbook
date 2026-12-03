@@ -3,159 +3,288 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SealedBook — an autonomous agent that cannot lie about what it did</title>
+<title>SealedBook — an agent that cannot lie about what it did</title>
 <style>
   :root{
-    --bg:#0a0d13; --panel:#111722; --line:#1e2735;
-    --text:#e8eef7; --muted:#8493a8; --dim:#5c6b80;
-    --accent:#7c9eff; --pass:#2ee6a8; --hold:#f5b942; --reject:#ff5d6c;
-    --up:#ff5d6c; --down:#2ee6a8; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --paper:#f6f6f8; --card:#ffffff; --ink:#18181b; --muted:#6b6b75;
+    --line:#18181b; --hair:#e6e6ea; --cream:#f5e7bd;
+    --lilac:#e6e0fb; --mint:#d8f3e3; --rose:#fde0e5; --sky:#dcecf8;
+    --pass:#0b7a55; --hold:#8a5a00; --reject:#b42334; --sys:#4b3fa8;
+    --up:#d92d3b; --down:#0b7a55;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);
-       font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 var(--sans);
        -webkit-font-smoothing:antialiased}
-  a{color:var(--accent);text-decoration:none}
+  a{color:inherit;text-decoration:none}
   a:hover{text-decoration:underline}
-  header{border-bottom:1px solid var(--line);padding:15px 22px;display:flex;
-         align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;
-         background:rgba(10,13,19,.93);backdrop-filter:blur(8px);z-index:9}
-  .mark{font-size:17px;font-weight:650;letter-spacing:-.2px}
-  .mark span{color:var(--accent)}
-  .pill{font:11px/1 var(--mono);padding:5px 9px;border-radius:999px;
-        border:1px solid var(--line);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  .pill.live{display:inline-flex;align-items:center;gap:6px;color:var(--pass)}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--pass);animation:pulse 2.2s infinite}
-  .dot.bad{background:var(--reject);animation:none}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(46,230,168,.5)}70%{box-shadow:0 0 0 7px rgba(46,230,168,0)}100%{box-shadow:0 0 0 0 rgba(46,230,168,0)}}
-  header .spacer{flex:1}
-  header nav a{color:var(--muted);font-size:12.5px;margin-left:14px}
-  main{padding:20px 22px 56px;max-width:1420px;margin:0 auto}
-  .srcs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .src{font:11px var(--mono);color:var(--dim);border:1px solid var(--line);
-       border-radius:6px;padding:4px 8px;display:flex;gap:6px;align-items:center}
-  .src i{width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block}
-  .src.on i{background:var(--pass)} .src.off i{background:var(--reject)}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:18px}
-  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-  .stat .k{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px}
-  .stat .v{font:600 22px/1.2 var(--mono);letter-spacing:-.5px}
-  .stat .s{font-size:11.5px;color:var(--muted);margin-top:5px}
-  .grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;align-items:start}
-  @media(max-width:1020px){.grid{grid-template-columns:1fr}}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-  .panel h2{margin:0;padding:12px 16px;font-size:12px;font-weight:600;color:var(--muted);
-            text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--line);
-            display:flex;align-items:center;gap:8px}
-  .panel h2 .count{margin-left:auto;font:11px var(--mono);color:var(--dim);text-transform:none;letter-spacing:0}
-  .rows{max-height:620px;overflow-y:auto}
-  .row{padding:11px 16px;border-bottom:1px solid rgba(30,39,53,.7);display:grid;grid-template-columns:48px 1fr;gap:11px}
-  .row:last-child{border-bottom:0}
-  .seq{font:11.5px var(--mono);color:var(--dim);padding-top:2px}
-  .head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
-  .chip{font:600 10.5px/1 var(--mono);letter-spacing:.05em;padding:4px 7px;border-radius:5px}
-  .chip.PASS{background:rgba(46,230,168,.13);color:var(--pass)}
-  .chip.HOLD{background:rgba(245,185,66,.13);color:var(--hold)}
-  .chip.REJECT{background:rgba(255,93,108,.13);color:var(--reject)}
-  .chip.SYS{background:rgba(124,158,255,.11);color:var(--accent)}
-  .code{font:11.5px var(--mono);color:var(--muted)}
-  .num{font:12.5px var(--mono)}
-  .meta{font-size:11.5px;color:var(--dim);display:flex;gap:11px;flex-wrap:wrap;align-items:center}
-  .meta code{font:11px var(--mono);color:var(--dim)}
-  .fill{margin-top:5px;font:11.5px var(--mono);color:var(--muted)}
-  .fill b{color:var(--text);font-weight:600}
-  .empty,.err{padding:24px 16px;color:var(--dim);font-size:12.5px}
-  .err{color:var(--reject);font-family:var(--mono)}
-  .limits{padding:5px 16px 12px}
-  .lim{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed rgba(30,39,53,.9);font-size:12.5px}
-  .lim:last-child{border-bottom:0}
-  .lim .n{color:var(--muted)} .lim .v{font-family:var(--mono)}
-  .legend{padding:11px 16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);line-height:1.95}
-  .legend div{display:flex;gap:8px;align-items:baseline}
-  .note{padding:12px 16px;font-size:11.5px;color:var(--dim);border-top:1px solid var(--line);line-height:1.75}
-  .note code{font:11px var(--mono);color:var(--muted)}
-  .up{color:var(--up)} .down{color:var(--down)}
-  footer{max-width:1420px;margin:0 auto;padding:0 22px 40px;color:var(--dim);font-size:11.5px;line-height:1.8}
-  ::-webkit-scrollbar{width:9px}::-webkit-scrollbar-thumb{background:#243044;border-radius:9px}
+  button{font:inherit;color:inherit;cursor:pointer}
+
+  /* ---------- header ---------- */
+  header{position:sticky;top:0;z-index:20;background:rgba(246,246,248,.88);
+         backdrop-filter:blur(14px);border-bottom:1px solid var(--hair)}
+  .top{max-width:1240px;margin:auto;padding:13px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .brand{font-size:19px;font-weight:800;letter-spacing:-.045em}
+  .brand em{font-style:normal;color:var(--sys)}
+  .top .grow{flex:1}
+  .nav{display:flex;gap:20px;font-size:12.5px;color:var(--muted)}
+  .nav a:hover{color:var(--ink);text-decoration:none}
+  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+        border-radius:999px;padding:5px 11px;font:600 10px/1 var(--mono);
+        letter-spacing:.055em;text-transform:uppercase;background:var(--card);white-space:nowrap}
+  .pill.lilac{background:var(--lilac);border-color:transparent;color:#4b3fa8}
+  .pill.mint{background:var(--mint);border-color:transparent;color:#0b6b4a}
+  .pill.rose{background:var(--rose);border-color:transparent;color:#a41f30}
+  .pill.sky{background:var(--sky);border-color:transparent;color:#2a5f8a}
+  .dot{width:7px;height:7px;border-radius:50%;background:#0b7a55;animation:pulse 2.2s infinite}
+  .dot.bad{background:#d92d3b;animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(11,122,85,.5)}70%{box-shadow:0 0 0 7px rgba(11,122,85,0)}100%{box-shadow:0 0 0 0 rgba(11,122,85,0)}}
+
+  /* ---------- hero ---------- */
+  main{max-width:1240px;margin:auto;padding:0 24px 72px}
+  .hero{text-align:center;padding:58px 0 30px}
+  .hero h1{margin:0 auto;font-size:clamp(46px,7.5vw,96px);line-height:.96;
+           font-weight:800;letter-spacing:-.065em;max-width:15ch}
+  .hero p{margin:20px auto 0;max-width:660px;color:var(--muted);font-size:16px;line-height:1.6}
+  .hero .stamps{margin-top:24px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .hero .stamp{border:1px solid var(--line);border-radius:999px;padding:7px 14px;
+               font:11px var(--mono);background:var(--card)}
+
+  .section-head{display:flex;align-items:end;gap:16px;margin:52px 0 18px;flex-wrap:wrap}
+  .section-head h2{margin:0;font-size:clamp(28px,3.5vw,44px);line-height:1.05;
+                   font-weight:800;letter-spacing:-.05em}
+  .section-head p{margin:0 0 4px;color:var(--muted);font-size:12.5px}
+  .section-head .spacer{flex:1}
+
+  /* ---------- cards rail ---------- */
+  .rail{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;
+        padding:4px 2px 18px;scrollbar-width:thin;scrollbar-color:#c8c8ce transparent}
+  .rail::-webkit-scrollbar{height:7px}
+  .rail::-webkit-scrollbar-track{background:#e7e7ea;border-radius:99px}
+  .rail::-webkit-scrollbar-thumb{background:#b9b9c1;border-radius:99px}
+  .rail::-webkit-scrollbar-thumb:hover{background:#8e8e98}
+  .scard{flex:0 0 300px;scroll-snap-align:start;background:var(--card);
+         border:1.5px solid var(--line);border-radius:15px;overflow:hidden;
+         animation:rise .5s both;transition:transform .2s ease,box-shadow .2s ease}
+  .scard:nth-child(2){animation-delay:.06s}.scard:nth-child(3){animation-delay:.12s}
+  .scard:nth-child(4){animation-delay:.18s}
+  .scard:hover{transform:translateY(-4px);box-shadow:0 9px 0 -3px var(--ink)}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .scard .body{padding:20px 20px 18px;min-height:172px}
+  .scard .lab{font:600 10px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  .scard .big{font-size:35px;font-weight:750;letter-spacing:-.05em;line-height:1.15;margin:14px 0 6px;
+              font-variant-numeric:tabular-nums}
+  .scard .sub{font:11.5px var(--mono);color:var(--muted);min-height:32px}
+  .scard .foot{border-top:1.5px solid var(--line);background:var(--cream);
+               padding:11px 20px;display:flex;justify-content:space-between;align-items:center;
+               font-size:12.5px;font-weight:650}
+  .scard .foot .arrow{font-size:17px;line-height:1;transition:transform .2s}
+  .scard:hover .foot .arrow{transform:translate(2px,-2px)}
+  .flash{animation:flash .8s ease}
+  @keyframes flash{0%{background:var(--cream)}100%{background:transparent}}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .fbtn{border:1px solid var(--line);border-radius:999px;background:var(--card);
+        padding:7px 14px;font:600 11px var(--mono);letter-spacing:.03em;transition:.16s}
+  .fbtn:hover{background:#efeff2}
+  .fbtn.on{background:var(--ink);color:#fff}
+  .fbtn .n{opacity:.55;margin-left:5px}
+  .controls .grow{flex:1}
+  .refresh{border:1px solid var(--line);border-radius:999px;background:var(--card);
+           padding:7px 13px;font:600 11px var(--mono)}
+  .refresh:disabled{opacity:.5;cursor:wait}
+
+  /* ---------- decision cards ---------- */
+  .stream{display:grid;gap:12px}
+  .dec{background:var(--card);border:1.5px solid var(--line);border-radius:15px;
+       padding:17px 20px;animation:rise .35s both;transition:transform .18s,box-shadow .18s}
+  .dec:hover{transform:translateY(-2px);box-shadow:0 7px 0 -3px var(--ink)}
+  .dec .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .dec .seq{font:600 11px var(--mono);color:var(--muted);min-width:42px}
+  .dec .main{font-size:15px;font-weight:700;letter-spacing:-.015em}
+  .dec .ago{margin-left:auto;font:11px var(--mono);color:var(--muted)}
+  .chip{font:700 10px/1 var(--mono);padding:6px 9px;border-radius:7px;letter-spacing:.04em}
+  .chip.PASS{background:var(--mint);color:var(--pass)}
+  .chip.HOLD{background:#fff0cc;color:var(--hold)}
+  .chip.REJECT{background:var(--rose);color:var(--reject)}
+  .chip.SYS{background:var(--lilac);color:var(--sys)}
+  .dec .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+  @media(max-width:720px){.dec .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .kv{border:1px solid var(--hair);border-radius:9px;padding:9px 11px;background:#fafafb}
+  .kv .k{font:10px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .kv .v{font:600 12.5px var(--mono);margin-top:3px;overflow-wrap:anywhere}
+  .dec .links{margin-top:12px;display:flex;gap:14px;flex-wrap:wrap;font:600 11px var(--mono)}
+  .dec .links a{border-bottom:1px solid var(--ink)}
+  .dec .links a:hover{text-decoration:none;opacity:.65}
+  .empty{border:1.5px dashed #c9c9d0;border-radius:15px;padding:36px;text-align:center;color:var(--muted)}
+
+  /* ---------- pagination ---------- */
+  .pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:22px;flex-wrap:wrap}
+  .pg{min-width:36px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--card);
+      font:600 12px var(--mono);display:inline-flex;align-items:center;justify-content:center;transition:.16s}
+  .pg:hover:not(:disabled){background:#efeff2}
+  .pg.on{background:var(--ink);color:#fff}
+  .pg:disabled{opacity:.35;cursor:not-allowed}
+  .pg .dots{border:0}
+  .pager .info{font:11px var(--mono);color:var(--muted);margin-left:10px}
+
+  /* ---------- explainer cards ---------- */
+  .explain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  @media(max-width:900px){.explain{grid-template-columns:1fr}}
+  .ecard{background:var(--card);border:1.5px solid var(--line);border-radius:15px;overflow:hidden;
+         display:flex;flex-direction:column;animation:rise .5s both;transition:transform .2s,box-shadow .2s}
+  .ecard:nth-child(2){animation-delay:.08s}.ecard:nth-child(3){animation-delay:.16s}
+  .ecard:hover{transform:translateY(-4px);box-shadow:0 9px 0 -3px var(--ink)}
+  .ecard .body{padding:22px;flex:1}
+  .ecard h3{margin:18px 0 8px;font-size:22px;letter-spacing:-.04em;line-height:1.15}
+  .ecard p{margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+  .ecard .tag{margin-top:18px;display:inline-block;border:1px solid var(--line);
+              border-radius:6px;padding:5px 9px;font:11px var(--mono)}
+  .ecard .foot{border-top:1.5px solid var(--line);background:var(--cream);padding:12px 22px;
+               display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:650}
+  .ecard .foot span:last-child{font-size:18px;transition:transform .2s}
+  .ecard:hover .foot span:last-child{transform:translate(2px,-2px)}
+
+  /* ---------- cta + footer ---------- */
+  .cta{text-align:center;margin:60px 0 24px}
+  .black{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:#fff;
+         border-radius:999px;padding:14px 26px;font-size:13.5px;font-weight:650;
+         transition:transform .18s,box-shadow .18s}
+  .black:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 8px 0 -3px var(--ink)}
+  footer{border-top:1px solid var(--hair);padding:26px 24px 40px;text-align:center;
+         color:var(--muted);font-size:11.5px;line-height:1.8}
+  .up{color:var(--up)}.down{color:var(--down)}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="mark">Sealed<span>Book</span></div>
-  <span class="pill">Hedera testnet · 296</span>
-  <span class="pill live"><span class="dot" id="dot"></span><span id="livetxt">syncing</span></span>
-  <div class="spacer"></div>
-  <nav>
-    <a href="https://github.com/li-jin-quan/sealedbook" target="_blank" rel="noopener">source</a>
-    <a id="topiclink" href="https://hashscan.io/testnet/topic/0.0.11711246" target="_blank" rel="noopener">audit topic</a>
-    <a id="poollink" href="https://hashscan.io/testnet/contract/0.0.11711581" target="_blank" rel="noopener">pool</a>
-  </nav>
+  <div class="top">
+    <div class="brand">Sealed<em>Book</em></div>
+    <span class="pill">Hedera testnet · 296</span>
+    <span class="pill mint"><span class="dot" id="dot"></span><span id="livetxt">syncing</span></span>
+    <div class="grow"></div>
+    <nav class="nav">
+      <a href="https://github.com/li-jin-quan/sealedbook" target="_blank" rel="noopener">source</a>
+      <a id="topiclink" href="https://hashscan.io/testnet/topic/0.0.11711246" target="_blank" rel="noopener">audit topic</a>
+      <a id="poollink" href="https://hashscan.io/testnet/contract/0.0.11711581" target="_blank" rel="noopener">pool</a>
+    </nav>
+  </div>
 </header>
 
 <main>
-  <div class="srcs">
-    <span class="src" id="s-okx"><i></i>okx</span>
-    <span class="src" id="s-gate"><i></i>gate.io</span>
-    <span class="src" id="s-cb"><i></i>coinbase</span>
-    <span class="src" id="s-gecko"><i></i>coingecko</span>
-    <span class="src" id="s-rpc"><i></i>hashio rpc · reserves()</span>
-    <span class="src" id="s-mirror"><i></i>mirror node · hcs</span>
+  <section class="hero">
+    <h1>An agent that cannot lie about what it did.</h1>
+    <p>SealedBook reads live markets, decides under private guardrails, settles real swaps on Hedera — and writes every decision, including every refusal, to a public audit topic.</p>
+    <div class="stamps">
+      <span class="stamp">OKX + Gate.io consensus</span>
+      <span class="stamp">HCS audit trail</span>
+      <span class="stamp">on-chain $60 cap</span>
+      <span class="stamp">no backend · no key on this page</span>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <h2>Live at a glance</h2>
+    <p>read in your browser · auto refresh 12s</p>
+    <div class="spacer"></div>
+    <span class="pill sky">scroll →</span>
   </div>
+  <section class="rail" id="rail">
+    <article class="scard">
+      <div class="body">
+        <div class="lab">HBAR / USD · consensus</div>
+        <div class="big" id="px">—</div>
+        <div class="sub" id="pxs">two-venue median</div>
+      </div>
+      <div class="foot"><span>Market price</span><span class="arrow">↗</span></div>
+    </article>
+    <article class="scard">
+      <div class="body">
+        <div class="lab">Pool price · constant product</div>
+        <div class="big" id="poolpx">—</div>
+        <div class="sub" id="poolpxs">reading reserves()</div>
+      </div>
+      <div class="foot"><span>SealedBookPool</span><span class="arrow">↗</span></div>
+    </article>
+    <article class="scard">
+      <div class="body">
+        <div class="lab">Venue divergence</div>
+        <div class="big" id="div">—</div>
+        <div class="sub" id="divs">gate at 80 bps</div>
+      </div>
+      <div class="foot"><span>Disagreement gate</span><span class="arrow">↗</span></div>
+    </article>
+    <article class="scard">
+      <div class="body">
+        <div class="lab">Decisions on chain</div>
+        <div class="big" id="count">—</div>
+        <div class="sub" id="counts">pass · hold · reject</div>
+      </div>
+      <div class="foot"><span>Audit topic</span><span class="arrow">↗</span></div>
+    </article>
+  </section>
 
-  <div class="stats">
-    <div class="stat"><div class="k">HBAR / USD</div>
-      <div class="v" id="px">—</div><div class="s" id="pxs">two-venue median</div></div>
-    <div class="stat"><div class="k">Pool price</div>
-      <div class="v" id="poolpx">—</div><div class="s" id="poolpxs">constant product</div></div>
-    <div class="stat"><div class="k">Venue divergence</div>
-      <div class="v" id="div">—</div><div class="s" id="divs">gate at 80 bps</div></div>
-    <div class="stat"><div class="k">Decisions on chain</div>
-      <div class="v" id="count">—</div><div class="s" id="counts">pass · hold · reject</div></div>
+  <div class="section-head">
+    <h2>Decision stream</h2>
+    <p>every entry comes straight from Hedera's mirror node</p>
   </div>
+  <div class="controls">
+    <button class="fbtn on" data-f="ALL">All <span class="n" id="n-all">0</span></button>
+    <button class="fbtn" data-f="PASS">PASS <span class="n" id="n-pass">0</span></button>
+    <button class="fbtn" data-f="HOLD">HOLD <span class="n" id="n-hold">0</span></button>
+    <button class="fbtn" data-f="REJECT">REJECT <span class="n" id="n-reject">0</span></button>
+    <div class="grow"></div>
+    <button class="refresh" id="refresh">↻ refresh</button>
+  </div>
+  <section class="stream" id="stream"><div class="empty">reading consensus records…</div></section>
+  <div class="pager" id="pager"></div>
 
-  <div class="grid">
-    <section class="panel">
-      <h2>Decision stream <span class="count" id="streamnote">newest first</span></h2>
-      <div class="rows" id="stream"><div class="empty">reading consensus records…</div></div>
-      <div class="note">Every entry is fetched by your browser straight from Hedera's
-        mirror node. Refusals are recorded with the same weight as fills — that is the
-        point of the whole exercise.</div>
-    </section>
+  <div class="section-head">
+    <h2>Why you can check this</h2>
+    <p>three separate layers, none of them ask for your trust</p>
+  </div>
+  <section class="explain">
+    <article class="ecard">
+      <div class="body">
+        <span class="pill lilac">public audit</span>
+        <h3>Nothing is edited after the fact.</h3>
+        <p>Each decision is hashed and written to an HCS topic. The hash of the private view is included, so you can verify what the agent saw without seeing the private book. Refusals are written with the same weight as fills.</p>
+        <span class="tag">topic 0.0.11711246</span>
+      </div>
+      <div class="foot" onclick="window.open('https://hashscan.io/testnet/topic/0.0.11711246','_blank')"><span>Read the topic</span><span>↗</span></div>
+    </article>
+    <article class="ecard">
+      <div class="body">
+        <span class="pill mint">private layer</span>
+        <h3>The rules are not the display.</h3>
+        <p>A $40 single-trade ceiling, a $20 human-approval line, a $120 daily budget, six trades per hour, a 30-second cooldown and a 150 bps slippage cap. The page shows what happened; the guardrails decided what was allowed.</p>
+        <span class="tag">PASS / HOLD / REJECT</span>
+      </div>
+      <div class="foot" onclick="window.open('https://github.com/li-jin-quan/sealedbook/blob/main/sealedbook/guardrails.py','_blank')"><span>Inspect guardrails</span><span>↗</span></div>
+    </article>
+    <article class="ecard">
+      <div class="body">
+        <span class="pill rose">on-chain cap</span>
+        <h3>A leaked key still cannot run wild.</h3>
+        <p>The pool contract enforces an immutable <b>60 sUSD</b> maximum per swap in Solidity itself. Even if the agent's key were stolen, one transaction cannot move more than that — the cap is code, not a promise.</p>
+        <span class="tag">SealedBookPool.sol</span>
+      </div>
+      <div class="foot" onclick="window.open('https://hashscan.io/testnet/contract/0.0.11711581','_blank')"><span>Inspect contract</span><span>↗</span></div>
+    </article>
+  </section>
 
-    <aside>
-      <section class="panel" style="margin-bottom:16px">
-        <h2>Guardrails <span class="count">private layer</span></h2>
-        <div class="limits">
-          <div class="lim"><span class="n">single trade ceiling</span><span class="v">$40</span></div>
-          <div class="lim"><span class="n">human approval above</span><span class="v">$20</span></div>
-          <div class="lim"><span class="n">daily budget</span><span class="v">$120</span></div>
-          <div class="lim"><span class="n">trades per hour</span><span class="v">6</span></div>
-          <div class="lim"><span class="n">cooldown</span><span class="v">30s</span></div>
-          <div class="lim"><span class="n">slippage cap</span><span class="v">150 bps</span></div>
-        </div>
-        <div class="legend">
-          <div><span class="chip PASS">PASS</span><span>cleared every rule, settled as a real swap</span></div>
-          <div><span class="chip HOLD">HOLD</span><span>over the auto-approve line, parked for a human</span></div>
-          <div><span class="chip REJECT">REJECT</span><span>refused, and the refusal is on chain</span></div>
-        </div>
-      </section>
-      <section class="panel">
-        <h2>Why you can check this <span class="count">no trust required</span></h2>
-        <div class="note" style="border-top:0">
-          This page has <b>no backend</b>. Your browser calls Hedera's EVM RPC for
-          <code>reserves()</code>, the mirror node for the audit trail, and two exchange
-          APIs for the price. Nothing here can quietly rewrite a number before you see it —
-          and the pool enforces its own <code>immutable</code> cap of <b id="capnum">60</b> USD
-          per swap, so a leaked key still cannot move more than that in one transaction.
-        </div>
-      </section>
-    </aside>
+  <div class="cta">
+    <a class="black" href="https://hashscan.io/testnet/topic/0.0.11711246" target="_blank" rel="noopener">View the full audit trail <span>↗</span></a>
   </div>
 </main>
 
 <footer>
-  SealedBook · the agent proposes, code disposes, Hedera remembers.
-  Swap, reserve and message data are read live in your browser; no key exists in this page.
+  SealedBook · the agent proposes, code disposes, Hedera remembers.<br>
+  Prices, reserves and audit messages are read live in your browser. No private key exists on this page. Testnet assets only.
 </footer>
 
 <script>
@@ -165,6 +294,7 @@ const RPC    = "https://testnet.hashio.io/api";
 const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
 const HS     = "https://hashscan.io/testnet";
 const SEL_RESERVES = "0x75172a8b";
+const PER_PAGE = 6;
 
 const $ = id => document.getElementById(id);
 const fmt = (n, d = 4) => n == null ? "—" : Number(n).toLocaleString(undefined,
@@ -179,16 +309,17 @@ const ago = ts => {
   if (d < 86400) return Math.floor(d/3600) + "h ago";
   return Math.floor(d/86400) + "d ago";
 };
-const src = (id, state) => { const e = $("s-" + id); if (e) e.className = "src " + state; };
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+const flash = id => { const e = $(id); if (!e) return; e.classList.remove("flash"); void e.offsetWidth; e.classList.add("flash"); };
+
+let messages = [], filter = "ALL", page = 1, counts = {PASS:0, HOLD:0, REJECT:0};
 
 /* ---------- chain reads ---------- */
 async function ethCall(data) {
   const r = await withTimeout(fetch(RPC, {
-    method: "POST",
-    headers: {"content-type": "application/json"},
-    body: JSON.stringify({jsonrpc: "2.0", id: 1, method: "eth_call",
-                          params: [{to: POOL, data}, "latest"]})
+    method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({jsonrpc:"2.0", id:1, method:"eth_call",
+      params:[{to:POOL, data}, "latest"]})
   }), 12000);
   const j = await r.json();
   if (!j.result) throw new Error(j.error ? j.error.message : "eth_call failed");
@@ -203,14 +334,13 @@ async function readPool() {
   try {
     const w = words(await ethCall(SEL_RESERVES));
     const base = Number(w[0]) / 1e18, quote = Number(w[1]) / 1e18;
-    src("rpc", "on");
     if (!base) throw new Error("empty pool");
-    $("poolpx").textContent = fmt(quote / base, 6);
+    const px = fmt(quote / base, 6);
+    if ($("poolpx").textContent !== px) { $("poolpx").textContent = px; flash("poolpx"); }
     $("poolpxs").textContent = fmtInt(base) + " HBARx / " + fmtInt(quote) + " sUSD depth";
     $("poollink").href = HS + "/contract/" + POOL;
-  } catch (e) {
-    src("rpc", "off");
-  }
+    return true;
+  } catch (e) { return false; }
 }
 
 /* ---------- venue prices ---------- */
@@ -218,63 +348,53 @@ async function okxQuote() {
   const r = await withTimeout(fetch("https://www.okx.com/api/v5/market/ticker?instId=HBAR-USDT"), 9000);
   const j = await r.json();
   if (!j.data || !j.data.length) throw new Error("no data");
-  const row = j.data[0];
-  const last = parseFloat(row.last), open = parseFloat(row.open24h);
-  return {venue: "okx", mid: last, change: (last - open) / open * 100};
+  const row = j.data[0], last = parseFloat(row.last), open = parseFloat(row.open24h);
+  return {venue:"okx", mid:last, change:(last-open)/open*100};
 }
 async function gateQuote() {
   const r = await withTimeout(fetch("https://api.gateio.ws/api/v4/spot/tickers?currency_pair=HBAR_USDT"), 9000);
   const j = await r.json();
   if (!Array.isArray(j) || !j.length) throw new Error("no data");
-  return {venue: "gateio", mid: parseFloat(j[0].last), change: parseFloat(j[0].change_percentage)};
+  return {venue:"gateio", mid:parseFloat(j[0].last), change:parseFloat(j[0].change_percentage)};
 }
-/* Four venues are tried because no single exchange is reachable everywhere:
-   OKX and Gate cover Asia, Coinbase and CoinGecko cover the US. Whichever
-   answer are used; the rest are ignored. Two or more agreeing is what makes a
-   tick trusted, and that rule is the agent's, not a display preference. */
 async function coinbaseQuote() {
   const r = await withTimeout(fetch("https://api.coinbase.com/v2/prices/HBAR-USD/spot"), 9000);
   const j = await r.json();
   const mid = parseFloat((j.data || {}).amount);
   if (!isFinite(mid) || mid <= 0) throw new Error("no data");
-  return {venue: "coinbase", mid: mid, change: NaN};
+  return {venue:"coinbase", mid:mid, change:NaN};
 }
 async function geckoQuote() {
   const r = await withTimeout(fetch("https://api.coingecko.com/api/v3/simple/price?ids=hedera-hashgraph&vs_currencies=usd&include_24hr_change=true"), 9000);
-  const j = await r.json();
-  const row = j["hedera-hashgraph"] || {};
+  const j = await r.json(), row = j["hedera-hashgraph"] || {};
   if (!isFinite(row.usd) || row.usd <= 0) throw new Error("no data");
-  return {venue: "coingecko", mid: row.usd, change: parseFloat(row.usd_24h_change)};
+  return {venue:"coingecko", mid:row.usd, change:parseFloat(row.usd_24h_change)};
 }
 async function readMarket() {
-  const keys = ["okx", "gate", "cb", "gecko"];
   const results = await Promise.allSettled([okxQuote(), gateQuote(), coinbaseQuote(), geckoQuote()]);
-  results.forEach((r, i) => src(keys[i], r.status === "fulfilled" ? "on" : "off"));
-
   const quotes = results.filter(r => r.status === "fulfilled").map(r => r.value);
-  if (!quotes.length) { $("pxs").textContent = "no venue reachable"; return; }
-
-  // The agent builds its price from direct exchange books only; an aggregator
-  // lags a fast move and would manufacture a disagreement. Same rule here, so
-  // the number on this page matches the number in the audit trail.
+  if (!quotes.length) { $("pxs").textContent = "no venue reachable"; return false; }
+  // Only direct books feed the consensus price — an aggregator lags a fast move
+  // and would manufacture a disagreement. Same rule as the agent itself.
   const direct = quotes.filter(q => q.venue === "okx" || q.venue === "gateio");
   const basis = direct.length ? direct : quotes;
-
-  const mid = basis.reduce((a, q) => a + q.mid, 0) / basis.length;
+  const mid = basis.reduce((a,q) => a+q.mid, 0) / basis.length;
   const changes = basis.map(q => q.change).filter(c => isFinite(c));
-  const chg = changes.length ? changes.reduce((a, c) => a + c, 0) / changes.length : 0;
+  const chg = changes.length ? changes.reduce((a,c) => a+c, 0) / changes.length : 0;
   const lo = Math.min(...basis.map(q => q.mid)), hi = Math.max(...basis.map(q => q.mid));
-  const div = basis.length > 1 ? (hi - lo) / mid * 1e4 : 0;
+  const div = basis.length > 1 ? (hi-lo)/mid*1e4 : 0;
   const untrusted = basis.length < 2 || div > 80;
-
-  $("px").textContent = fmt(mid, 6);
+  const px = fmt(mid, 6);
+  if ($("px").textContent !== px) { $("px").textContent = px; flash("px"); }
   const cls = chg > 0 ? "up" : chg < 0 ? "down" : "";
-  $("pxs").innerHTML = '<span class="' + cls + '">' + (chg > 0 ? "+" : "") + fmt(chg, 2) +
-                       "%</span> 24h · " + basis.length + " direct venue(s)" +
-                       (quotes.length > basis.length ? " + " + (quotes.length - basis.length) + " aggregator" : "");
-  $("div").textContent = fmt(div, 1) + " bps";
-  $("divs").textContent = untrusted ? "UNTRUSTED — the agent stands down" : "within gate, data trusted";
-  $("divs").style.color = untrusted ? "var(--reject)" : "var(--muted)";
+  $("pxs").innerHTML = '<span class="' + cls + '">' + (chg>0?"+":"") + fmt(chg,2) +
+    "%</span> 24h · " + basis.length + " direct venue(s)" +
+    (quotes.length > basis.length ? " + " + (quotes.length-basis.length) + " fallback" : "");
+  const dv = fmt(div,1) + " bps";
+  if ($("div").textContent !== dv) { $("div").textContent = dv; flash("div"); }
+  $("divs").textContent = untrusted ? "UNTRUSTED — agent stands down" : "within gate · data trusted";
+  $("divs").style.color = untrusted ? "var(--reject)" : "";
+  return true;
 }
 
 /* ---------- audit trail ---------- */
@@ -284,75 +404,123 @@ function b64utf8(b64) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 async function readAudit() {
-  let j;
   try {
-    const r = await withTimeout(fetch(MIRROR + "/topics/" + TOPIC + "/messages?limit=30&order=desc"), 12000);
-    j = await r.json();
-    src("mirror", "on");
+    const r = await withTimeout(fetch(MIRROR + "/topics/" + TOPIC + "/messages?limit=100&order=desc"), 12000);
+    const j = await r.json();
+    messages = j.messages || [];
+    counts = {PASS:0, HOLD:0, REJECT:0};
+    messages.forEach(m => {
+      let b = {}; try { b = JSON.parse(b64utf8(m.message)); } catch (e) { return; }
+      const o = b.kind === "decision" && b.verdict && b.verdict.o;
+      if (o === "PASS" || o === "HOLD" || o === "REJECT") counts[o]++;
+    });
+    $("n-all").textContent = Object.values(counts).reduce((a,b)=>a+b,0);
+    $("n-pass").textContent = counts.PASS;
+    $("n-hold").textContent = counts.HOLD;
+    $("n-reject").textContent = counts.REJECT;
+    const total = Object.values(counts).reduce((a,b)=>a+b,0);
+    const c = fmt(total,0);
+    if ($("count").textContent !== c) { $("count").textContent = total; flash("count"); }
+    $("counts").innerHTML = '<span class="down">' + counts.PASS + '</span> · <span style="color:var(--hold)">' +
+      counts.HOLD + '</span> · <span class="up">' + counts.REJECT + "</span>";
+    renderStream();
+    return true;
   } catch (e) {
-    src("mirror", "off");
-    $("stream").innerHTML = '<div class="err">mirror node unreachable: ' + esc(e.message) + "</div>";
-    return;
+    $("stream").innerHTML = '<div class="empty" style="color:var(--reject)">mirror node unreachable: ' + esc(e.message) + "</div>";
+    return false;
   }
-  const messages = j.messages || [];
-  if (!messages.length) { $("stream").innerHTML = '<div class="empty">no records yet</div>'; return; }
-
-  let pass = 0, hold = 0, reject = 0, dec = 0;
-  const html = messages.map(m => {
-    let b = {};
-    try { b = JSON.parse(b64utf8(m.message)); } catch (e) { b = {kind: "raw"}; }
-    const seq = m.sequence_number;
-
-    if (b.kind !== "decision") {
-      return '<div class="row"><div class="seq">#' + seq + '</div><div>' +
-        '<div class="head"><span class="chip SYS">' + esc((b.kind || "event").toUpperCase()) +
-        '</span><span class="meta">' + esc(ago(m.consensus_timestamp)) + '</span></div>' +
-        '<div class="meta">' + esc((b.note || b.operator || "").slice(0, 120)) + '</div></div></div>';
-    }
-
-    dec++;
-    const o = (b.verdict && b.verdict.o) || "REJECT";
-    if (o === "PASS") pass++; else if (o === "HOLD") hold++; else reject++;
-    const f = b.fill || {}, it = b.intent || {};
-    const bits = [];
-    if (f.tx) bits.push('tx <a href="' + HS + "/transaction/" + f.tx + '" target="_blank" rel="noopener">' +
-                        esc(String(f.tx).slice(0, 14)) + "…</a>");
-    if (f.fill_px) bits.push("fill <b>" + fmt(f.fill_px, 6) + "</b>");
-    if (f.qty) bits.push("qty <b>" + fmt(f.qty, 2) + "</b>");
-    if (f.impact_bps != null) bits.push("impact " + fmt(f.impact_bps, 0) + "bps");
-
-    return '<div class="row"><div class="seq">#' + seq + '</div><div>' +
-      '<div class="head"><span class="chip ' + o + '">' + o + "</span>" +
-      '<span class="code">' + esc((b.verdict && b.verdict.c) || "") + "</span>" +
-      '<span class="num">' + esc(it.side || "") + " " + esc(b.pair || "") + "</span>" +
-      '<span class="meta">' + esc(ago(m.consensus_timestamp)) + "</span></div>" +
-      '<div class="meta"><span>px <span class="num">' + fmt(b.px, 6) + "</span></span>" +
-      "<span>reason <code>" + esc(it.rc || "—") + "</code></span>" +
-      "<span>tier <code>" + esc(it.tier ?? "—") + "</code></span>" +
-      "<span>view <code>" + esc(String(b.view_sha256 || "").slice(0, 12)) + "</code></span>" +
-      '<a href="' + HS + "/topic/" + TOPIC + "?sequencenumber=" + seq + '" target="_blank" rel="noopener">hashscan ↗</a></div>' +
-      (bits.length ? '<div class="fill">' + bits.join(" · ") + "</div>" : "") +
-      "</div></div>";
-  }).join("");
-
-  $("stream").innerHTML = html;
-  $("count").textContent = dec;
-  $("counts").innerHTML = '<span style="color:var(--pass)">' + pass + '</span> · <span style="color:var(--hold)">' +
-    hold + '</span> · <span style="color:var(--reject)">' + reject + "</span>";
-  $("streamnote").textContent = dec + " decisions · seq desc";
 }
+
+function renderStream() {
+  let list = messages.map(m => {
+    let b = {}; try { b = JSON.parse(b64utf8(m.message)); } catch (e) { b = {kind:"raw"}; }
+    return {m, b, o:(b.verdict && b.verdict.o) || "SYS"};
+  });
+  if (filter !== "ALL") list = list.filter(x => x.o === filter);
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  if (page > pages) page = pages;
+  const slice = list.slice((page-1)*PER_PAGE, page*PER_PAGE);
+
+  if (!slice.length) {
+    $("stream").innerHTML = '<div class="empty">no records in this view yet</div>';
+  } else {
+    $("stream").innerHTML = slice.map((x, i) => {
+      const {m, b, o} = x, seq = m.sequence_number;
+      const chipCls = (o === "PASS" || o === "HOLD" || o === "REJECT") ? o : "SYS";
+      if (chipCls === "SYS") {
+        return '<article class="dec" style="animation-delay:' + (i*0.03) + 's">' +
+          '<div class="top"><span class="seq">#' + seq + '</span>' +
+          '<span class="chip SYS">' + esc((b.kind || "event").toUpperCase()) + '</span>' +
+          '<span class="main">' + esc((b.note || b.operator || "system event").slice(0,90)) + '</span>' +
+          '<span class="ago">' + esc(ago(m.consensus_timestamp)) + '</span></div></article>';
+      }
+      const f = b.fill || {}, it = b.intent || {};
+      const kv = (k, v) => '<div class="kv"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+      const tx = f.tx ? '<a href="' + HS + '/transaction/' + f.tx + '" target="_blank" rel="noopener">tx ' +
+                   esc(String(f.tx).slice(0,16)) + '… ↗</a>' : "";
+      return '<article class="dec" style="animation-delay:' + (i*0.03) + 's">' +
+        '<div class="top"><span class="seq">#' + seq + '</span>' +
+        '<span class="chip ' + chipCls + '">' + o + '</span>' +
+        '<span class="main">' + esc(it.side || "") + ' ' + esc(b.pair || "HBARx/sUSD") + '</span>' +
+        '<span class="ago">' + esc(ago(m.consensus_timestamp)) + '</span></div>' +
+        '<div class="grid">' +
+          kv("market px", esc(fmt(b.px,6))) +
+          kv("reason", "<code>" + esc(it.rc || "—") + "</code>") +
+          kv("tier", esc(it.tier ?? "—")) +
+          kv("view hash", "<code>" + esc(String(b.view_sha256 || "").slice(0,16)) + "</code>") +
+        '</div>' +
+        (f.fill_px || f.qty || f.impact_bps != null ?
+          '<div class="grid">' +
+            (f.fill_px ? kv("fill px", esc(fmt(f.fill_px,6))) : "") +
+            (f.qty ? kv("qty", esc(fmt(f.qty,2))) : "") +
+            (f.impact_bps != null ? kv("impact", esc(fmt(f.impact_bps,0)) + " bps") : "") +
+            kv("premium", esc(fmt(b.pool_premium_bps,1)) + " bps") +
+          '</div>' : "") +
+        '<div class="links">' + tx +
+          '<a href="' + HS + '/topic/' + TOPIC + '?sequencenumber=' + seq + '" target="_blank" rel="noopener">hashscan ↗</a>' +
+          '<a href="https://github.com/li-jin-quan/sealedbook" target="_blank" rel="noopener">source ↗</a>' +
+        '</div></article>';
+    }).join("");
+  }
+
+  const prev = '<button class="pg" data-p="' + (page-1) + '"' + (page===1?" disabled":"") + '>←</button>';
+  const next = '<button class="pg" data-p="' + (page+1) + '"' + (page===pages?" disabled":"") + '>→</button>';
+  const nums = [];
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || Math.abs(p-page) <= 1) {
+      nums.push('<button class="pg' + (p===page?" on":"") + '" data-p="' + p + '">' + p + '</button>');
+    } else if (nums.length && !nums[nums.length-1].includes("dots")) {
+      nums.push('<button class="pg dots" disabled>…</button>');
+    }
+  }
+  $("pager").innerHTML = prev + nums.join("") + next +
+    '<span class="info">' + list.length + ' records · page ' + page + ' / ' + pages + '</span>';
+  $("pager").querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => {
+    page = Number(b.dataset.p); renderStream();
+    document.getElementById("stream").scrollIntoView({behavior:"smooth", block:"start"});
+  }));
+}
+
+document.querySelectorAll(".fbtn").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".fbtn").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); filter = b.dataset.f; page = 1; renderStream();
+}));
 
 /* ---------- boot ---------- */
 async function tick() {
-  await Promise.allSettled([readMarket(), readPool(), readAudit()]);
-  const all = ["okx", "gate", "cb", "gecko", "rpc", "mirror"];
-  const ok = all.filter(k => $("s-" + k).classList.contains("on")).length;
-  const core = ["rpc", "mirror"].every(k => $("s-" + k).classList.contains("on"));
+  const [mkt, pool, aud] = await Promise.allSettled([readMarket(), readPool(), readAudit()]);
+  const ok = [mkt, pool, aud].filter(r => r.status === "fulfilled" && r.value === true).length;
+  const core = pool.value === true && aud.value === true;
   $("dot").className = "dot" + (core ? "" : " bad");
-  $("livetxt").textContent = ok + "/" + all.length + " sources live";
+  $("livetxt").textContent = ok + "/3 feeds live";
 }
+$("refresh").addEventListener("click", async () => {
+  const b = $("refresh"); b.disabled = true; b.textContent = "↻ syncing…";
+  await tick(); b.disabled = false; b.textContent = "↻ refresh";
+});
 tick();
 setInterval(tick, 12000);
+setInterval(() => { if (messages.length) renderStream(); }, 30000);
 </script>
 </body>
 </html>
