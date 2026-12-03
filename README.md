@@ -6,7 +6,12 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 
 ---
 
-**Live:** https://sealedbook.app.workbuddy.host/?sharecode=KLG32LBNCC
+**Live:** http://128.14.232.107/ · mirror: https://sealedbook.app.workbuddy.host/?sharecode=KLG32LBNCC
+
+The page has no backend. Your browser talks to the Hedera JSON-RPC and Mirror
+Node endpoints directly, so the numbers you see are the chain's answer, not
+ours. A decision loop also runs on that host every three minutes and appends to
+the same HCS topic — open the page twice an hour apart and the trail has grown.
 
 ---
 
