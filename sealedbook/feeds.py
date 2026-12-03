@@ -19,6 +19,11 @@ from dataclasses import dataclass, field
 import httpx
 
 
+# Venues that quote their own order book. Aggregators are deliberately not in
+# this set: they are a fallback for availability, never a consensus peer.
+DIRECT_VENUES = frozenset({"okx", "gateio"})
+
+
 @dataclass(frozen=True, slots=True)
 class Quote:
     venue: str
@@ -82,21 +87,28 @@ class MarketFeed:
         if not quotes:
             raise RuntimeError("no market venue reachable")
 
-        mid = statistics.fmean(q.mid for q in quotes)
-        spread = max((q.spread_bps or 0.0) for q in quotes)
-        if len(quotes) >= 2:
-            lo = min(q.mid for q in quotes)
-            hi = max(q.mid for q in quotes)
+        # An aggregator lags a live order book. Comparing the two directly
+        # manufactures a fake disagreement on a fast move, so the consensus is
+        # built from direct exchange feeds and the aggregator only stands in
+        # when no exchange answers.
+        direct = [q for q in quotes if q.venue in DIRECT_VENUES]
+        basis = direct if direct else quotes
+
+        mid = statistics.fmean(q.mid for q in basis)
+        spread = max((q.spread_bps or 0.0) for q in basis)
+        if len(basis) >= 2:
+            lo = min(q.mid for q in basis)
+            hi = max(q.mid for q in basis)
             divergence = (hi - lo) / mid * 10_000 if mid else 0.0
         else:
             divergence = 0.0
 
         changes = [q.change_24h_pct for q in quotes if q.change_24h_pct is not None]
 
-        untrusted = len(quotes) < 2 or divergence > self.max_divergence_bps
+        untrusted = len(basis) < 2 or divergence > self.max_divergence_bps
         reason = ""
-        if len(quotes) < 2:
-            reason = f"only {len(quotes)} venue reachable"
+        if len(basis) < 2:
+            reason = f"only {len(basis)} direct venue reachable"
         elif divergence > self.max_divergence_bps:
             reason = f"venues disagree by {divergence:.0f}bps"
 
