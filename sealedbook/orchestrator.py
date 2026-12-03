@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 
 from .audit import HcsAudit
-from .contracts import Intent, Outcome
+from .contracts import Intent, Outcome, Side
 from .feeds import MarketFeed, Snapshot
 from .guardrails import Guardrails, Limits
 from .planner import DecisionEngine, RedactedView, make_engine
@@ -51,6 +51,24 @@ class PrivateBook:
 
     def notional_for(self, intent: Intent) -> float:
         return TIER_USD[intent.tier]
+
+    def apply_fill(self, side: Side, fill: dict | None) -> None:
+        """Move the book by what the pool actually filled, not by what we asked.
+
+        Slippage means the requested notional and the settled quantity differ;
+        tracking the settled one keeps the band honest over a long run.
+        """
+        if not fill:
+            return
+        qty = float(fill.get("qty") or 0.0)
+        if qty <= 0:
+            return
+        if side is Side.BUY:
+            self.base_qty += qty
+            self.quote_qty -= float(fill.get("amount_in") or 0.0)
+        else:
+            self.base_qty -= qty
+            self.quote_qty += float(fill.get("amount_out") or 0.0)
 
 
 class DryRunExecutor:
@@ -97,7 +115,10 @@ class Orchestrator:
         executor=None,
         book: PrivateBook | None = None,
     ) -> None:
-        self.feed = feed or MarketFeed(proxy=os.getenv("MARKET_PROXY") or "http://127.0.0.1:10809")
+        # No proxy by default: MarketFeed reads MARKET_PROXY itself and falls
+        # back to a direct connection. Hard-coding a localhost proxy here is how
+        # a laptop-only setting ends up breaking the deployed container.
+        self.feed = feed or MarketFeed()
         self.engine = engine or make_engine()
         self.guardrails = guardrails or Guardrails(Limits())
         self.audit = audit
@@ -127,6 +148,10 @@ class Orchestrator:
             fill = self.executor.execute(intent, notional, snap)
             self.guardrails.settle(notional)
             self.book.history.append(f"PASS:{intent.reason_code}")
+            # Keep the private book in step with what actually settled. Without
+            # this the inventory band never leaves TARGET, and a long-running
+            # loop would only ever push the pool in one direction.
+            self.book.apply_fill(intent.side, fill)
         else:
             self.book.history.append(f"{verdict.outcome.value}:{intent.reason_code}")
 
@@ -197,7 +222,8 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="run one or more decision cycles")
-    parser.add_argument("--cycles", type=int, default=1)
+    parser.add_argument("--cycles", type=int, default=1,
+                        help="number of cycles; 0 or negative means run forever")
     parser.add_argument("--interval", type=float, default=12.0, help="seconds between cycles")
     parser.add_argument("--audit", action="store_true", help="write each decision to HCS")
     parser.add_argument("--amm", action="store_true", help="settle passing intents as real swaps")
@@ -212,18 +238,21 @@ def main() -> None:
         print(f"executor: amm @ {executor.dep['pool']}  {executor.preview()}")
     orch = Orchestrator(audit=audit, executor=executor)
 
-    for i in range(args.cycles):
+    cycle = 0
+    while args.cycles <= 0 or cycle < args.cycles:
+        cycle += 1
         out = orch.run_once()
         marker = out.get("verdict", {}).get("outcome", out.get("outcome"))
         print(
-            f"[{i + 1:02d}] {out.get('pair', '?')} px={out.get('price', 0):.6f} "
+            f"[{cycle:04d}] {out.get('pair', '?')} px={out.get('price', 0):.6f} "
             f"-> {marker}"
             + (f" · {out['verdict']['code']}" if "verdict" in out else f" · {out.get('reason', '')}")
-            + (f" · tx 0x{out['fill']['tx'][:12]}" if out.get("fill") and out["fill"].get("tx") else "")
+            + (f" · tx 0x{out['fill']['tx'][:12]}" if out.get("fill") and out["fill"].get("tx") else ""),
+            flush=True,
         )
         if os.getenv("SB_VERBOSE"):
-            print(json.dumps(out, ensure_ascii=False, indent=2))
-        if i < args.cycles - 1:
+            print(json.dumps(out, ensure_ascii=False, indent=2), flush=True)
+        if args.cycles <= 0 or cycle < args.cycles:
             time.sleep(args.interval + random.uniform(0, 2))
 
 
