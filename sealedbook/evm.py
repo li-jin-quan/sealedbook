@@ -22,7 +22,7 @@ from .feeds import Snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_SRC = ROOT / "contracts" / "SealedBookPool.sol"
-BUILD_DIR = ROOT / "build"
+BUILD_DIR = ROOT / "deployments"
 ARTIFACT = BUILD_DIR / "contracts.json"
 DEPLOYMENT = BUILD_DIR / "deployment.json"
 
@@ -57,7 +57,10 @@ def compile_contracts(force: bool = False) -> dict:
 
 
 # ------------------------------------------------------------------- plumbing
-def connect() -> tuple[Web3, Account]:
+def connect() -> tuple[Web3, Account | None]:
+    """Connect to the chain. The account is optional on purpose: the public
+    dashboard reads state and must keep working on a host that holds no key at
+    all, so a missing OPERATOR_KEY is a read-only host rather than an error."""
     from dotenv import load_dotenv
 
     load_dotenv(ROOT / ".env")
@@ -65,7 +68,14 @@ def connect() -> tuple[Web3, Account]:
     w3 = Web3(Web3.HTTPProvider(url, request_kwargs={"timeout": 60}))
     if not w3.is_connected():
         raise RuntimeError(f"cannot reach {url}")
-    return w3, Account.from_key(os.environ["OPERATOR_KEY"])
+    key = os.environ.get("OPERATOR_KEY", "").strip()
+    return w3, (Account.from_key(key) if key else None)
+
+
+def require_account(acct: Account | None) -> Account:
+    if acct is None:
+        raise RuntimeError("no OPERATOR_KEY in the environment: this host is read-only")
+    return acct
 
 
 def _send(w3: Web3, acct, tx: dict, gas: int | None = None) -> dict:
@@ -115,6 +125,7 @@ def deploy(seed_price_usd: float, base_notional_usd: float = 5_000.0, cap_usd: f
     """
     arts = compile_contracts()
     w3, acct = connect()
+    acct = require_account(acct)
 
     token_art = arts["SealedToken"]
     pool_art = arts["SealedBookPool"]
@@ -188,7 +199,8 @@ class AmmExecutor:
 
     def __init__(self, deployment: dict | None = None) -> None:
         self.dep = deployment or json.loads(DEPLOYMENT.read_text(encoding="utf-8"))
-        self.w3, self.acct = connect()
+        self.w3, acct = connect()
+        self.acct = require_account(acct)
         abi = self.dep["abi"]["SealedBookPool"]
         self.pool: Contract = self.w3.eth.contract(
             address=Web3.to_checksum_address(self.dep["pool"]), abi=abi
