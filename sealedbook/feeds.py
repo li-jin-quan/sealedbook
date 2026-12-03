@@ -63,10 +63,22 @@ class MarketFeed:
         self.timeout = timeout
         self.max_divergence_bps = max_divergence_bps
         self._history: list[float] = []
+        # Per-venue cache. The dashboard polls every few seconds and free
+        # endpoints rate-limit, so each venue is cached on its own: one slow or
+        # throttled source must not drag the whole snapshot down with it.
+        self._venue_cache: dict[str, tuple[float, Quote]] = {}
 
     # ------------------------------------------------------------------ public
     def snapshot(self) -> Snapshot:
-        quotes = [q for q in (self._okx(), self._coingecko()) if q is not None]
+        quotes = [
+            q
+            for q in (
+                self._venue("okx", self._okx),
+                self._venue("gateio", self._gateio),
+                self._venue("coingecko", self._coingecko),
+            )
+            if q is not None
+        ]
         if not quotes:
             raise RuntimeError("no market venue reachable")
 
@@ -124,6 +136,20 @@ class MarketFeed:
         except Exception:
             return None
 
+    def _venue(self, name: str, fn, ttl: float = 15.0) -> Quote | None:
+        """Serve a venue from cache when it is fresh, otherwise refresh it.
+        A failed refresh keeps the last good quote rather than dropping the
+        venue, which is what keeps the divergence check meaningful under load."""
+        hit = self._venue_cache.get(name)
+        now = time.time()
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+        fresh = fn()
+        if fresh is not None:
+            self._venue_cache[name] = (now, fresh)
+            return fresh
+        return hit[1] if hit else None
+
     def _okx(self) -> Quote | None:
         data = self._get("https://www.okx.com/api/v5/market/ticker", params={"instId": "HBAR-USDT"})
         if not data or data.get("code") != "0" or not data.get("data"):
@@ -138,6 +164,28 @@ class MarketFeed:
             return None
         change = (last - open24) / open24 * 100 if open24 else None
         return Quote("okx", last, bid, ask, change, time.time())
+
+    def _gateio(self) -> Quote | None:
+        """Gate.io is the second venue because it stays reachable from the
+        regions the others refuse or throttle. Bybit and Binance both answer
+        451 / a CloudFront country block from the networks this runs on."""
+        data = self._get(
+            "https://api.gateio.ws/api/v4/spot/tickers",
+            params={"currency_pair": "HBAR_USDT"},
+        )
+        if not data or not isinstance(data, list) or not data:
+            return None
+        row = data[0]
+        try:
+            last = float(row["last"])
+            bid = float(row["highest_bid"]) if row.get("highest_bid") else None
+            ask = float(row["lowest_ask"]) if row.get("lowest_ask") else None
+            pct = float(row["change_percentage"]) if row.get("change_percentage") else None
+        except (KeyError, TypeError, ValueError):
+            return None
+        if last <= 0:
+            return None
+        return Quote("gateio", last, bid, ask, pct, time.time())
 
     def _coingecko(self) -> Quote | None:
         data = self._get(
