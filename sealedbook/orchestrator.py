@@ -186,7 +186,22 @@ class Orchestrator:
             inventory_band=self.book.inventory_band(),
             flow_bias=band_for_flow(snap),
             recent=tuple(self.book.history[-5:]),
+            pool_premium_bps=self._pool_premium_bps(snap.mid),
         )
+
+    def _pool_premium_bps(self, mid: float) -> float:
+        """How far our own pool sits from the reference market, in bps.
+
+        Read-only: it asks the executor for its current price and never trades.
+        """
+        preview = getattr(self.executor, "preview", None)
+        if preview is None or not mid:
+            return 0.0
+        try:
+            pool_px = float((preview() or {}).get("pool_price") or 0.0)
+        except Exception:
+            return 0.0
+        return (pool_px - mid) / mid * 10_000 if pool_px else 0.0
 
     def _record(self, snap, view, intent, verdict, extra: dict | None = None) -> dict | None:
         if self.audit is None:
@@ -198,6 +213,7 @@ class Orchestrator:
             "px": round(snap.mid, 6),
             "chg24h": round(snap.change_24h_pct, 2),
             "engine": getattr(self.engine, "name", "?"),
+            "pool_prem": round(view.pool_premium_bps, 1) if view else None,
             "view_sha256": hashlib.sha256(view.render().encode()).hexdigest()[:16] if view else None,
         }
         if intent is not None:

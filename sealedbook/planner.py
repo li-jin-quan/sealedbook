@@ -31,6 +31,9 @@ class RedactedView:
     inventory_band: str    # LOW / TARGET / HIGH
     flow_bias: str         # BUYERS / SELLERS / BALANCED
     recent: tuple[str, ...] = ()   # e.g. ("BUY:R1", "REJECT:R3")
+    # How far our own pool sits above (+) or below (-) the reference market, in
+    # basis points. Public chain data, so it is safe to show the model.
+    pool_premium_bps: float = 0.0
 
     def to_prompt_payload(self) -> dict:
         return {
@@ -41,11 +44,17 @@ class RedactedView:
             "vol_band": self.vol_band,
             "inventory_band": self.inventory_band,
             "flow_bias": self.flow_bias,
+            "pool_premium_bps": round(self.pool_premium_bps, 1),
             "recent": list(self.recent[-5:]),
         }
 
     def render(self) -> str:
         return json.dumps(self.to_prompt_payload(), ensure_ascii=False, sort_keys=True)
+
+
+# A pool premium wider than this is worth crossing the fee and the slippage
+# for. Below it, arbitrage is noise and the inventory rules should win.
+ARB_THRESHOLD_BPS = 150.0
 
 
 # ------------------------------------------------------------------ engines
@@ -65,6 +74,19 @@ class RulesEngine:
     name = "rules"
 
     def decide(self, view: RedactedView) -> Intent:
+        # A pool that has drifted from the reference market is the one piece of
+        # alpha a market maker can actually see: our own quote is wrong, and we
+        # know by how much. Take it before anything else — but in the smallest
+        # tier, because closing a premium is maintenance, not a conviction bet.
+        if abs(view.pool_premium_bps) >= ARB_THRESHOLD_BPS:
+            if view.pool_premium_bps > 0:
+                return Intent(Side.SELL, 1, "R6", 0.78,
+                              pair=view.pair,
+                              note="our pool is rich versus the market; sell into it")
+            return Intent(Side.BUY, 1, "R6", 0.78,
+                          pair=view.pair,
+                          note="our pool is cheap versus the market; buy from it")
+
         # Low on the risky asset and the book is calm -> rebuild one tier.
         if view.inventory_band == "LOW":
             if view.vol_band == "HIGH":
