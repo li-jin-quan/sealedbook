@@ -1,0 +1,7 @@
+hiero-sdk-python==0.3.0
+web3==8.0.0
+py-solc-x>=2.0.0
+httpx>=0.27
+fastapi>=0.115
+uvicorn[standard]>=0.32
+python-dotenv>=1.0
