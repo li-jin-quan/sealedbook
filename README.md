@@ -6,6 +6,10 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 
 ---
 
+**Live:** https://sealedbook.app.workbuddy.host/?sharecode=KLG32LBNCC
+
+---
+
 ## The problem
 
 Every "AI trading agent" demo has the same three holes:
@@ -19,7 +23,7 @@ SealedBook closes all three, and then publishes the receipts.
 ## What it does
 
 ```
-live price (OKX + CoinGecko, cross-checked)
+live price (OKX / Gate.io / Coinbase / CoinGecko, cross-checked)
         │
         ▼
   redacted view          ← the model only ever sees this
@@ -100,7 +104,7 @@ python -m sealedbook.orchestrator --cycles 3 --audit --amm
 ```
 contracts/SealedBookPool.sol   ERC-20 + constant-product pool with an immutable cap
 sealedbook/
-  feeds.py          two-venue price feed with a divergence gate
+  feeds.py          multi-venue price feed with a divergence gate
   planner.py        redacted view -> Intent (the only model-facing surface)
   guardrails.py     14 deterministic rules, no LLM
   contracts.py      Intent / Verdict data contracts
@@ -115,9 +119,9 @@ deploy_pool.py        deploys and seeds at the live price
 
 Being precise about this, because prizes get decided on it.
 
-**Real:** the prices (two live venues, cross-checked), the swaps (settled on Hedera testnet, verifiable on HashScan), the audit trail (Hedera consensus timestamps, not local clocks), the guardrail logic, the contract cap.
+**Real:** the prices (up to four live venues, cross-checked), the swaps (settled on Hedera testnet, verifiable on HashScan), the audit trail (Hedera consensus timestamps, not local clocks), the guardrail logic, the contract cap.
 
-**Not real:** the money. `HBARx` and `sUSD` are sandbox ERC-20s with an open `mint` — testnet only, never for mainnet. There is no liquidity provider earning fees, no arbitrage, no oracle manipulation defence beyond a two-source divergence check. This is an execution and accountability layer, not a market-making business.
+**Not real:** the money. `HBARx` and `sUSD` are sandbox ERC-20s with an open `mint` — testnet only, never for mainnet. There is no liquidity provider earning fees, no arbitrage, no oracle manipulation defence beyond a multi-source divergence check. This is an execution and accountability layer, not a market-making business.
 
 **Deliberately absent:** we do not claim the agent is profitable, and the Hedera track explicitly does not score that (*"we're judging how smart and useful your agent is, not how much it makes"*).
 
