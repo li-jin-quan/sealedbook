@@ -95,7 +95,9 @@
   .balance .unit{font:11px var(--mono);color:var(--muted);margin-bottom:6px}
   .balance .sub{margin-left:auto;text-align:right;font:10.5px var(--mono);color:var(--muted)}
   .balance .sub b{display:block;color:var(--ink);font-size:12px}
-  .chart-wrap{position:relative;height:250px;margin-top:10px}
+  .chart-wrap{position:relative;height:252px;margin-top:10px}
+  /* canvas must never take part in layout: pin it to the wrap box. */
+  .chart-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
   .chart-tabs{display:flex;gap:5px}
   .chart-tabs button{border:1px solid var(--hair);background:#fff;border-radius:6px;
                      padding:3px 8px;font:10px var(--mono);color:var(--muted)}
@@ -450,35 +452,58 @@ async function readCandles(){
   }catch(e){$("chart-src").textContent="chart unavailable";return false;}
 }
 function drawChart(){
-  const cv=$("chart"),box=cv.getBoundingClientRect();
-  const dpr=window.devicePixelRatio||1,W=Math.max(320,box.width),H=Math.max(180,box.height);
-  cv.width=W*dpr;cv.height=H*dpr;
-  const c=cv.getContext("2d");c.scale(dpr,dpr);c.clearRect(0,0,W,H);
+  const cv=$("chart"),wrap=cv.parentElement;
+  const box=(wrap||cv).getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+  const W=Math.max(280,Math.round(box.width)),H=Math.max(160,Math.round(box.height));
+  const tw=Math.round(W*dpr),th=Math.round(H*dpr);
+  if(cv.width!==tw||cv.height!==th){cv.width=tw;cv.height=th;}
+  const c=cv.getContext("2d");
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+
+  const PT=10,PB=12,PL=2,PR=2,top=PT,bot=H-PB;
   c.strokeStyle="#eeeef1";c.lineWidth=1;
-  for(let i=1;i<5;i++){const y=H*i/5;c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
+  for(let i=0;i<=4;i++){const y=Math.round(top+(bot-top)*i/4)+.5;
+    c.beginPath();c.moveTo(PL,y);c.lineTo(W-PR,y);c.stroke();}
+
   const book=view==="book"&&poolHistory.length>1;
   const series=book?poolHistory:candles;
-  if(!series||series.length<2)return;
+  if(!series||series.length<2){
+    c.fillStyle="#b9b9c2";c.font="10px "+getComputedStyle(document.body).getPropertyValue("--mono");
+    c.fillText("waiting for ticks",PL+8,top+16);return;
+  }
+
   const vals=series.map(x=>book?x:x.c);
-  const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.12||hi*.001;
-  const min=lo-pad,max=hi+pad;
-  const X=i=>8+i*(W-16)/(series.length-1),Y=v=>H-16-((v-min)/(max-min))*(H-30);
-  c.strokeStyle="#18181b";c.lineWidth=1.6;c.beginPath();
-  series.forEach((d,i)=>{const y=Y(book?d:d.c);i?c.lineTo(X(i),y):c.moveTo(X(i),y);});
-  c.stroke();
+  const lo=Math.min(...vals),hi=Math.max(...vals);
+  const pad=(hi-lo)*.14||(Math.abs(hi)*.001||1);
+  const min=lo-pad,max=hi+pad,span=(max-min)||1;
+  const X=i=>PL+i*(W-PL-PR)/(series.length-1),Y=v=>bot-((v-min)/span)*(bot-top);
+
   if(book){
-    c.lineTo(X(series.length-1),H-16);c.lineTo(X(0),H-16);c.closePath();
-    const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,"rgba(230,224,251,.75)");g.addColorStop(1,"rgba(230,224,251,0)");
+    const pts=series.map((d,i)=>[X(i),Y(d)]);
+    c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
+    c.lineTo(X(series.length-1),bot);c.lineTo(X(0),bot);c.closePath();
+    const g=c.createLinearGradient(0,top,0,bot);
+    g.addColorStop(0,"rgba(230,224,251,.9)");g.addColorStop(1,"rgba(230,224,251,.06)");
     c.fillStyle=g;c.fill();
+
+    c.lineJoin="round";c.lineCap="round";
+    c.strokeStyle="#18181b";c.lineWidth=1.7;c.beginPath();
+    pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();
+
+    const lp=pts[pts.length-1];
+    c.beginPath();c.arc(lp[0],lp[1],6.5,0,Math.PI*2);
+    c.strokeStyle="rgba(24,24,27,.16)";c.lineWidth=1.2;c.stroke();
+    c.beginPath();c.arc(lp[0],lp[1],3.1,0,Math.PI*2);c.fillStyle="#18181b";c.fill();
     $("chart-src").textContent="Pool price · last "+series.length+" audit ticks";
   }else{
-    const bw=Math.max(2,(W-16)/series.length*.58);
+    const bw=Math.max(2,(W-PL-PR)/series.length*.58);
     series.forEach((d,i)=>{
       const up=d.c>=d.o,col=up?"#d92d3b":"#0b7a55";
       c.strokeStyle=col;c.fillStyle=col;c.lineWidth=1;
       c.beginPath();c.moveTo(X(i),Y(d.h));c.lineTo(X(i),Y(d.l));c.stroke();
       const y1=Y(Math.max(d.o,d.c)),y2=Y(Math.min(d.o,d.c));
-      c.fillRect(X(i)-bw/2,y1,bw,Math.max(1,y2-y1));
+      c.fillRect(Math.round(X(i)-bw/2),y1,bw,Math.max(1,y2-y1));
     });
     $("chart-src").textContent="OKX · HBAR-USDT 1m · "+series.length+" candles";
   }
