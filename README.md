@@ -6,7 +6,7 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 
 ---
 
-**Live:** http://128.14.232.107/ · mirror: https://sealedbook.app.workbuddy.host/?sharecode=KLG32LBNCC
+**Live:** https://stella-verse.org/ · direct: http://128.14.232.107/
 
 The page has no backend. Your browser talks to the Hedera JSON-RPC and Mirror
 Node endpoints directly, so the numbers you see are the chain's answer, not
