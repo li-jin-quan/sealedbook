@@ -35,6 +35,12 @@
   .tick{font:11px var(--mono);color:var(--muted);white-space:nowrap}
   .tick b{font-weight:700;color:var(--ink);margin-left:4px;font-size:12px}
   .top .grow{flex:1}
+  .fsctl{display:inline-flex;align-items:center;gap:2px;border:1.5px solid var(--line);
+        border-radius:999px;padding:2px;background:var(--card);flex:none}
+  .fsctl button{border:0;background:transparent;border-radius:999px;padding:3px 7px;
+        font:700 10px var(--mono);line-height:1;color:var(--muted);letter-spacing:.02em}
+  .fsctl button:hover{background:var(--hair)}
+  .fsctl button.on{background:var(--ink);color:#fff}
   .live{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 11px;
         background:var(--mint);color:var(--pass);font:700 10px var(--mono);letter-spacing:.05em}
   .dot{width:7px;height:7px;border-radius:50%;background:#0b7a55;animation:pulse 2.2s infinite}
@@ -206,6 +212,11 @@
       <span class="tick">DECISIONS <b id="t-dec">—</b></span>
     </div>
     <div class="grow"></div>
+    <div class="fsctl" title="Text size" aria-label="Text size">
+      <button type="button" data-z="0.9" title="Smaller">A−</button>
+      <button type="button" data-z="1" class="on" title="Default">A</button>
+      <button type="button" data-z="1.25" title="Larger">A+</button>
+    </div>
     <span class="live"><span class="dot" id="dot"></span><span id="livetxt">syncing</span></span>
   </div>
 </header>
@@ -652,6 +663,22 @@ async function tick(){
 }
 $("refresh").addEventListener("click",async()=>{const b=$("refresh");b.disabled=true;b.textContent="↻ syncing…";await tick();b.disabled=false;b.textContent="↻ refresh";});
 tick();setInterval(tick,12000);
+
+/* ---------- text size control ---------- */
+(function(){
+  const levels=[0.9,1,1.25];
+  let cur=1;
+  try{const s=localStorage.getItem("sb-zoom");if(s&&levels.indexOf(parseFloat(s))>=0)cur=parseFloat(s);}catch(e){}
+  const btns=Array.prototype.slice.call(document.querySelectorAll(".fsctl button"));
+  function apply(){
+    document.documentElement.style.zoom=String(cur);
+    btns.forEach(function(b){b.classList.toggle("on",parseFloat(b.dataset.z)===cur);});
+    try{localStorage.setItem("sb-zoom",String(cur));}catch(e){}
+    if(typeof drawChart==="function")setTimeout(drawChart,80);
+  }
+  btns.forEach(function(b){b.addEventListener("click",function(){cur=parseFloat(b.dataset.z);apply();});});
+  apply();
+})();
 </script>
 </body>
 </html>
