@@ -123,6 +123,14 @@
   table.ledger tr:last-child td{border-bottom:0}
   table.ledger tbody tr{animation:rowin .3s both;transition:background .15s}
   table.ledger tbody tr:hover{background:#fafafb}
+  table.ledger tbody tr.rec{cursor:pointer}
+  table.ledger tbody tr.rec.open{background:var(--cream)}
+  table.ledger tbody tr.detail td{padding:0;border-bottom:1px solid var(--hair);background:#fbfbfc}
+  .rec-detail{padding:10px 12px;font:10px/1.6 var(--mono);color:var(--muted)}
+  .rec-detail .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:3px 14px}
+  .rec-detail .kv b{color:var(--ink);font-weight:600}
+  .rec-detail .hash{word-break:break-all;color:var(--sys);margin-top:6px}
+  .rec-detail .hint{color:var(--muted);font-style:italic;margin-top:6px}
   @keyframes rowin{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
   .chip{font:700 9.5px/1 var(--mono);padding:4px 7px;border-radius:6px;letter-spacing:.03em}
   .chip.PASS{background:var(--mint);color:var(--pass)}
@@ -153,11 +161,14 @@
   .bars .bar.p{background:var(--pass)}.bars .bar.h{background:#e0a93a}.bars .bar.r{background:var(--reject)}
   .bar-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:22px;text-align:center;font:10px var(--mono);color:var(--muted)}
   .bar-grid b{display:block;font-size:15px;color:var(--ink)}
-  .log{font:10.5px var(--mono);max-height:190px;overflow:hidden}
-  .log .line{display:flex;gap:7px;padding:4px 0;border-bottom:1px solid #f2f2f4;animation:logline .4s both}
+  .log{font:10.5px var(--mono);max-height:240px;overflow-y:auto}
+  .log .line{display:block;padding:5px 0;border-bottom:1px solid #f2f2f4;animation:logline .4s both}
   @keyframes logline{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
-  .log .ts{color:var(--muted);flex:none}
-  .log .msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .log .ts{color:var(--muted);display:block;margin-bottom:2px}
+  .log .msg{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+  .log .msg b{font-weight:700}
+  .log .msg .why{color:var(--reject)}
+  .log .msg .why.ok{color:var(--pass)}
 
   /* ---------- footer explainer ---------- */
   .explain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
@@ -540,17 +551,55 @@ async function readAudit(){
       $("bar-"+k).style.height=Math.max(6,v/max*70)+"px";$("g-"+g).textContent=v;});
     renderLedger(parsed);
     $("log").innerHTML=parsed.slice(0,10).map((x,i)=>{
+      const b=x.b,it=b.intent||{},v=b.verdict||{};
       let msg="";
-      if(x.o==="SYS")msg=(x.b.kind||"event").toUpperCase()+" · "+String(x.b.note||x.b.operator||"").slice(0,60);
-      else msg=x.o+" "+(x.b.intent&&x.b.intent.side||"")+" "+String(x.b.pair||"")+" @ "+fmt(x.b.px,5)+
-        (x.b.verdict&&x.b.verdict.c?" · "+x.b.verdict.c:"");
-      return '<div class="line" style="animation-delay:'+(i*.03)+'s"><span class="ts">#'+x.m.sequence_number+' '+ago(x.m.consensus_timestamp)+'</span><span class="msg">'+esc(msg)+'</span></div>';
+      if(x.o==="SYS")msg=esc((b.kind||"event").toUpperCase())+" · "+esc(String(b.note||b.operator||"event"));
+      else{
+        const why=v.c? '<span class="why'+(x.o==="PASS"?" ok":"")+'">'+esc(v.c)+'</span>':"";
+        const view=b.view_sha256?'<br><span style="color:var(--muted)">view '+esc(b.view_sha256)+'</span>':"";
+        msg='<b>'+esc(x.o)+'</b> '+esc(it.side||"")+' '+esc(b.pair||"")+' @ '+fmt(b.px,5)+
+            (why?' · '+why:'')+'<br>'+esc(it.rc||"—")+' · conf '+esc(it.conf??"—")+
+            ' · prem '+esc(b.pool_prem??"—")+'bps'+view;
+      }
+      return '<div class="line" style="animation-delay:'+(i*.03)+'s"><span class="ts">#'+x.m.sequence_number+' '+ago(x.m.consensus_timestamp)+'</span><span class="msg">'+msg+'</span></div>';
     }).join("");
     const first=parsed.find(p=>p.o!=="SYS");if(first)pulseRing(first.o);
     drawChart();return true;
   }catch(e){vstate("mirror",false);
     $("ledger").innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--reject);padding:26px">mirror node unreachable: '+esc(e.message)+'</td></tr>';
     return false;}
+}
+function recDetail(b,o,m,tsFull){
+  const it=b.intent||{},f=b.fill||{},v=b.verdict||{};
+  const kv=[
+    ["verdict",esc(o)+(v.c?" · "+esc(v.c):"")],
+    ["pair",esc(b.pair||"—")],
+    ["price",b.px?fmt(b.px,6):"—"],
+    ["side",esc(it.side||"—")],
+    ["confidence",esc(it.conf??"—")],
+    ["rule / tier",esc(it.rc||"—")+" / t"+esc(it.tier??"—")],
+    ["24h change",esc(b.chg24h??"—")+"%"],
+    ["pool premium",esc(b.pool_prem??"—")+" bps"],
+    ["reference",esc(b.ref||"—")],
+    ["engine",esc(b.engine||"—")],
+    ["consensus",tsFull],
+  ];
+  if(b.kind&&o==="SYS")kv.unshift(["event",esc(b.kind)+(b.operator?" · "+esc(b.operator):"")]);
+  if(Object.keys(f).length)kv.push(
+    ["fill status",esc(f.status||"—")],
+    ["filled qty",esc(f.qty??"—")],
+    ["amount in",esc(f.amount_in??"—")],
+    ["amount out",esc(f.amount_out??"—")],
+    ["fill price",f.fill_px?fmt(f.fill_px,6):"—"],
+    ["impact",esc(f.impact_bps??"—")+" bps"],
+    ["gas used",esc(f.gas_used??"—")],
+    ["block",esc(f.block||"—")],
+  );
+  let s='<div class="kv">'+kv.map(([k,val])=>'<div><b>'+k+'</b> · '+val+'</div>').join("")+'</div>';
+  if(b.view_sha256)s+='<div class="hash"><b>input view sha256</b> · '+esc(b.view_sha256)+'</div>';
+  if(f.tx)s+='<div class="hash"><b>transaction</b> · <a href="'+HS+'/transaction/'+f.tx+'" target="_blank" rel="noopener">'+esc(f.tx)+' ↗</a></div>';
+  if(!Object.keys(f).length&&o!=="SYS")s+='<div class="hint">No fill — refusal carries the same weight as a fill on chain.</div>';
+  return s;
 }
 function renderLedger(parsed){
   const src=parsed||parseAudit();
@@ -559,17 +608,27 @@ function renderLedger(parsed){
   const slice=list.slice((page-1)*PER,page*PER);
   if(!slice.length){$("ledger").innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">no records in this view</td></tr>';}
   else $("ledger").innerHTML=slice.map((x,i)=>{
-    const {m,b,o}=x,seq=m.sequence_number;
-    if(o==="SYS")return '<tr style="animation-delay:'+(i*.02)+'s"><td>#'+seq+'</td><td><span class="chip SYS">EVENT</span></td>'+
-      '<td colspan="3">'+esc((b.note||b.kind||"event").slice(0,60))+'</td><td>'+esc(String(b.operator||"").slice(0,20))+'</td><td>'+ago(m.consensus_timestamp)+'</td></tr>';
-    const f=b.fill||{},it=b.intent||{};
+    const {m,b,o}=x,seq=m.sequence_number,delay=' style="animation-delay:'+(i*.02)+'s"';
+    const cts=m.consensus_timestamp;
+    const secs=typeof cts==="string"?parseFloat(cts):(cts.seconds+Math.floor((cts.nanos||0)/1e9));
+    const tsFull=isFinite(secs)?new Date(secs*1000).toISOString().replace("T"," ").slice(0,19)+" UTC":"—";
+    const detail=recDetail(b,o,m,tsFull);
+    const tt=x.b&&x.b._raw?esc(x.b._raw.slice(0,500)):esc(JSON.stringify(b).slice(0,500));
+    if(o==="SYS")return '<tr class="rec" data-i="'+i+'"'+delay+' title="click for full record"><td>#'+seq+'</td><td><span class="chip SYS">EVENT</span></td>'+
+      '<td colspan="3" title="'+tt+'">'+esc(b.note||b.kind||"event")+'</td><td title="'+esc(String(b.operator||""))+'">'+esc(String(b.operator||""))+'</td><td>'+ago(m.consensus_timestamp)+'</td></tr>'+
+      '<tr class="detail" data-d="'+i+'" hidden><td colspan="7"><div class="rec-detail">'+detail+'</div></td></tr>';
+    const f=b.fill||{},it=b.intent||{},v=b.verdict||{};
     const fill=f.tx?'<a href="'+HS+'/transaction/'+f.tx+'" target="_blank" rel="noopener">tx '+esc(String(f.tx).slice(0,10))+'…</a>':
       (f.fill_px?'fill '+fmt(f.fill_px,5):"—");
     const cls=o==="PASS"?"down":o==="REJECT"?"up":"";
-    return '<tr style="animation-delay:'+(i*.02)+'s"><td>#'+seq+'</td><td><span class="chip '+o+'">'+o+'</span></td>'+
-      '<td>'+esc(it.side||"")+' '+esc(b.pair||"")+'</td><td class="'+cls+'">'+fmt(b.px,5)+'</td>'+
-      '<td>'+esc(it.rc||"—")+' · t'+esc(it.tier??"—")+'</td><td>'+fill+'</td><td>'+ago(m.consensus_timestamp)+'</td></tr>';
+    return '<tr class="rec" data-i="'+i+'"'+delay+' title="click for full record"><td>#'+seq+'</td><td><span class="chip '+o+'" title="'+esc(v.c||o)+'">'+o+'</span></td>'+
+      '<td title="'+esc((it.side||"")+" "+(b.pair||""))+'">'+esc(it.side||"")+' '+esc(b.pair||"")+'</td><td class="'+cls+'">'+fmt(b.px,5)+'</td>'+
+      '<td title="'+esc((it.rc||"—")+" · tier "+(it.tier??"—"))+'">'+esc(it.rc||"—")+' · t'+esc(it.tier??"—")+'</td><td title="'+esc(f.tx||f.fill_px||"—")+'">'+fill+'</td><td>'+ago(m.consensus_timestamp)+'</td></tr>'+
+      '<tr class="detail" data-d="'+i+'" hidden><td colspan="7"><div class="rec-detail">'+detail+'</div></td></tr>';
   }).join("");
+  $("ledger").querySelectorAll("tr.rec").forEach(tr=>tr.addEventListener("click",()=>{
+    const d=$("ledger").querySelector('tr.detail[data-d="'+tr.dataset.i+'"]');
+    if(!d)return;d.hidden=!d.hidden;tr.classList.toggle("open",d.hidden?false:true);}));
   let nums="";for(let p=1;p<=pages;p++){
     if(p===1||p===pages||Math.abs(p-page)<=1)nums+='<button class="pg'+(p===page?" on":"")+'" data-p="'+p+'">'+p+'</button>';
     else if(nums&&!nums.endsWith("…</button>"))nums+='<button class="pg" disabled>…</button>';}
