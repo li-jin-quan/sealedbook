@@ -69,7 +69,7 @@
   .ring .orbit2{fill:none;stroke:var(--ink);stroke-width:1;stroke-dasharray:3 5;opacity:.35}
   .ring .link{stroke:var(--ink);stroke-width:1;opacity:.18}
   .ring .node circle{fill:var(--card);stroke:var(--ink);stroke-width:1.5;transition:.3s}
-  .ring .node text{font:700 8px var(--mono);fill:var(--ink);text-anchor:middle;letter-spacing:.02em}
+  .ring .node text{font:700 8px var(--mono);fill:var(--ink);text-anchor:middle;dominant-baseline:central;letter-spacing:.02em}
   .ring .node.active circle{fill:var(--cream);transform:scale(1.08);transform-origin:center}
   .ring .node.active text{fill:var(--ink)}
   .ring .node{cursor:pointer}
@@ -368,8 +368,9 @@ function buildRing(){
     const x=150+112*Math.cos(a),y=150+112*Math.sin(a);
     const lx=150+66*Math.cos(a),ly=150+66*Math.sin(a);
     svg+='<line class="link" x1="'+lx.toFixed(1)+'" y1="'+ly.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y.toFixed(1)+'"/>';
-    svg+='<g class="node" id="node-'+n.id+'" data-i="'+i+'"><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="22"/>'+
-         '<text x="'+x.toFixed(1)+'" y="'+(y+3).toFixed(1)+'">'+n.label+'</text></g>';
+    const fs=n.label.length>=10?6.2:n.label.length>=9?6.8:8;
+    svg+='<g class="node" id="node-'+n.id+'" data-i="'+i+'"><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="24"/>'+
+         '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" style="font-size:'+fs+'px">'+n.label+'</text></g>';
   });
   g.innerHTML=svg;
   $("stages").innerHTML=LOOP.map((n,i)=>'<div class="stage" id="stage-'+n.id+'"><span class="n">'+(i+1)+'</span>'+n.label+'<span class="v">ready</span></div>').join("");
